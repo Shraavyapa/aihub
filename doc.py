@@ -98,6 +98,10 @@ def main():
             break
 
     if status != "completed":
+        print(f"\n❌ Run failed with status: {status}")
+        print(f"Run details: {json.dumps(run, indent=2)}")
+        if "last_error" in run:
+            print(f"Error: {run['last_error']}")
         raise RuntimeError(f"Agent run did not complete; status={status}")
 
     # 5) Retrieve the final assistant message(s)
