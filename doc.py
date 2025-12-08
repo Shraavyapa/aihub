@@ -3,7 +3,7 @@ import os, time, json, requests, pathlib
 
 # ---- Env from GitHub Secrets or local .env ----
 AIF_ENDPOINT = os.environ["AZURE_AIF_ENDPOINT"].rstrip("/")
-#AIF_KEY      = os.environ["AZURE_AIF_API_KEY"] 
+AIF_KEY      = os.environ["AZURE_AIF_API_KEY"] 
 AGENT_ID     = os.environ["AZURE_AIF_AGENT_ID"]
 
 # Minimal project signal to the agent
