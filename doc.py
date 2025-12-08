@@ -7,6 +7,11 @@ AIF_KEY      = os.environ["AZURE_AIF_API_KEY"]
 AGENT_ID     = os.environ["AZURE_AIF_AGENT_ID"]
 API_VERSION  = "2024-07-01-preview"  # Azure AI Foundry Agents API version
 
+# For AI Foundry project endpoints (*.services.ai.azure.com), use /agents/v1.0
+if "services.ai.azure.com" in AIF_ENDPOINT and not AIF_ENDPOINT.endswith("/agents/v1.0"):
+    if "/agents/v1.0" not in AIF_ENDPOINT:
+        AIF_ENDPOINT = f"{AIF_ENDPOINT}/agents/v1.0"
+
 # Minimal project signal to the agent
 
 project_summary = {
