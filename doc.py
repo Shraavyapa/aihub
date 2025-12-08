@@ -5,6 +5,7 @@ import os, time, json, requests, pathlib
 AIF_ENDPOINT = os.environ["AZURE_AIF_ENDPOINT"].rstrip("/")
 AIF_KEY      = os.environ["AZURE_AIF_API_KEY"]
 AGENT_ID     = os.environ["AZURE_AIF_AGENT_ID"]
+API_VERSION  = "2024-07-01-preview"  # Azure AI Foundry Agents API version
 
 # Minimal project signal to the agent
 
@@ -44,17 +45,17 @@ def _get(url):
 
 def main():
     # 1) Create a thread
-    thread = _post(f"{AIF_ENDPOINT}/threads?api-version=v1", {})
+    thread = _post(f"{AIF_ENDPOINT}/threads?api-version={API_VERSION}", {})
     thread_id = thread["id"]
 
     # 2) Post a message
-    _post(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version=v1", {
+    _post(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version={API_VERSION}", {
         "role": "user",
         "content": user_prompt
     })
 
     # 3) Create a run with your agent
-    run = _post(f"{AIF_ENDPOINT}/threads/{thread_id}/runs?api-version=v1", {
+    run = _post(f"{AIF_ENDPOINT}/threads/{thread_id}/runs?api-version={API_VERSION}", {
         "assistant_id": AGENT_ID,
         "instructions": "Respond with only the Dockerfile content."
     })
@@ -64,7 +65,7 @@ def main():
     status = run.get("status", "")
     for _ in range(120):  # ~2–3 min max polling
         time.sleep(2)
-        run = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/runs/{run_id}?api-version=v1")
+        run = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/runs/{run_id}?api-version={API_VERSION}")
         status = run.get("status", "")
         if status in ("completed", "failed", "cancelled"):
             break
@@ -73,7 +74,7 @@ def main():
         raise RuntimeError(f"Agent run did not complete; status={status}")
 
     # 5) Retrieve the final assistant message(s)
-    msgs = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version=v1")
+    msgs = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version={API_VERSION}")
     # Get latest assistant message content
     dockerfile_text = None
     for m in reversed(msgs.get("data", [])):
