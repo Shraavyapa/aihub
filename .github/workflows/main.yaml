@@ -54,9 +54,8 @@ jobs:
       - name: Generate Dockerfile via Azure AI Foundry Agent
         env:
           AZURE_AIF_ENDPOINT: ${{ secrets.AZURE_AIF_ENDPOINT }}
+          AZURE_AIF_API_KEY: ${{ secrets.AZURE_AIF_API_KEY }}
           AZURE_AIF_AGENT_ID: ${{ secrets.AZURE_AIF_AGENT_ID }}
-          # We don't use API keys for Agents; we pass the Entra token from previous step:
-          AIF_TOKEN: ${{ env.AIF_TOKEN }}
         run: |
           set -e
           python doc.py
