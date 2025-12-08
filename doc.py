@@ -7,10 +7,10 @@ AIF_KEY      = os.environ["AZURE_AIF_API_KEY"]
 AGENT_ID     = os.environ["AZURE_AIF_AGENT_ID"]
 API_VERSION  = "2024-07-01-preview"  # Azure AI Foundry Agents API version
 
-# For AI Foundry project endpoints (*.services.ai.azure.com), use /agents/v1.0
-if "services.ai.azure.com" in AIF_ENDPOINT and not AIF_ENDPOINT.endswith("/agents/v1.0"):
-    if "/agents/v1.0" not in AIF_ENDPOINT:
-        AIF_ENDPOINT = f"{AIF_ENDPOINT}/agents/v1.0"
+# For AI Foundry project endpoints, ensure proper path
+# Expected format: https://xxx.services.ai.azure.com/api/projects/proj-xxx
+# If only base URL provided, we can't auto-construct the project path
+# User should provide full endpoint including /api/projects/proj-xxx
 
 # Minimal project signal to the agent
 
@@ -50,17 +50,17 @@ def _get(url):
 
 def main():
     # 1) Create a thread
-    thread = _post(f"{AIF_ENDPOINT}/threads?api-version={API_VERSION}", {})
+    thread = _post(f"{AIF_ENDPOINT}/agents/threads?api-version={API_VERSION}", {})
     thread_id = thread["id"]
 
     # 2) Post a message
-    _post(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version={API_VERSION}", {
+    _post(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/messages?api-version={API_VERSION}", {
         "role": "user",
         "content": user_prompt
     })
 
     # 3) Create a run with your agent
-    run = _post(f"{AIF_ENDPOINT}/threads/{thread_id}/runs?api-version={API_VERSION}", {
+    run = _post(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/runs?api-version={API_VERSION}", {
         "assistant_id": AGENT_ID,
         "instructions": "Respond with only the Dockerfile content."
     })
@@ -70,7 +70,7 @@ def main():
     status = run.get("status", "")
     for _ in range(120):  # ~2–3 min max polling
         time.sleep(2)
-        run = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/runs/{run_id}?api-version={API_VERSION}")
+        run = _get(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/runs/{run_id}?api-version={API_VERSION}")
         status = run.get("status", "")
         if status in ("completed", "failed", "cancelled"):
             break
@@ -79,7 +79,7 @@ def main():
         raise RuntimeError(f"Agent run did not complete; status={status}")
 
     # 5) Retrieve the final assistant message(s)
-    msgs = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version={API_VERSION}")
+    msgs = _get(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/messages?api-version={API_VERSION}")
     # Get latest assistant message content
     dockerfile_text = None
     for m in reversed(msgs.get("data", [])):
