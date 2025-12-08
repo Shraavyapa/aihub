@@ -3,9 +3,11 @@ import os, time, json, requests, pathlib
 
 # ---- Env from GitHub Secrets or local .env ----
 AIF_ENDPOINT = os.environ["AZURE_AIF_ENDPOINT"].rstrip("/")
-AIF_KEY      = os.environ["AZURE_AIF_API_KEY"]
-AGENT_ID     = os.environ["AZURE_AIF_AGENT_ID"]
-API_VERSION  = "2024-07-01-preview"  # Azure AI Foundry Agents API version
+# Try to use Entra token first (from workflow), fallback to API key
+AIF_TOKEN = os.environ.get("AIF_TOKEN")  # Entra token from Azure login
+AIF_KEY = os.environ.get("AZURE_AIF_API_KEY")  # API key fallback
+AGENT_ID = os.environ["AZURE_AIF_AGENT_ID"]
+API_VERSION = "2024-07-01-preview"  # Azure AI Foundry Agents API version
 
 # For AI Foundry project endpoints, ensure proper path
 # Expected format: https://xxx.services.ai.azure.com/api/projects/proj-xxx
@@ -33,34 +35,54 @@ Provide ONLY the Dockerfile content.
 Repo summary: {json.dumps(project_summary, indent=2)}
 """
 
+# Use Bearer token if available (Azure Entra), otherwise use API key
 headers = {
-    "Content-Type": "application/json",
-    "api-key": AIF_KEY
+    "Content-Type": "application/json"
 }
+if AIF_TOKEN:
+    headers["Authorization"] = f"Bearer {AIF_TOKEN}"
+    print("Using Entra token authentication")
+elif AIF_KEY:
+    headers["api-key"] = AIF_KEY
+    print("Using API key authentication")
+else:
+    raise ValueError("Neither AIF_TOKEN nor AZURE_AIF_API_KEY is set")
 
 def _post(url, payload):
+    print(f"POST {url}")
     r = requests.post(url, headers=headers, json=payload)
+    if r.status_code >= 400:
+        print(f"Error response: {r.status_code}")
+        print(f"Response body: {r.text}")
     r.raise_for_status()
     return r.json()
 
 def _get(url):
+    print(f"GET {url}")
     r = requests.get(url, headers=headers)
+    if r.status_code >= 400:
+        print(f"Error response: {r.status_code}")
+        print(f"Response body: {r.text}")
     r.raise_for_status()
     return r.json()
 
 def main():
+    print(f"Using endpoint: {AIF_ENDPOINT}")
+    print(f"Using API version: {API_VERSION}")
+    print(f"Using agent ID: {AGENT_ID}")
+    
     # 1) Create a thread
-    thread = _post(f"{AIF_ENDPOINT}/agents/threads?api-version={API_VERSION}", {})
+    thread = _post(f"{AIF_ENDPOINT}/threads?api-version={API_VERSION}", {})
     thread_id = thread["id"]
 
     # 2) Post a message
-    _post(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/messages?api-version={API_VERSION}", {
+    _post(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version={API_VERSION}", {
         "role": "user",
         "content": user_prompt
     })
 
     # 3) Create a run with your agent
-    run = _post(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/runs?api-version={API_VERSION}", {
+    run = _post(f"{AIF_ENDPOINT}/threads/{thread_id}/runs?api-version={API_VERSION}", {
         "assistant_id": AGENT_ID,
         "instructions": "Respond with only the Dockerfile content."
     })
@@ -70,7 +92,7 @@ def main():
     status = run.get("status", "")
     for _ in range(120):  # ~2–3 min max polling
         time.sleep(2)
-        run = _get(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/runs/{run_id}?api-version={API_VERSION}")
+        run = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/runs/{run_id}?api-version={API_VERSION}")
         status = run.get("status", "")
         if status in ("completed", "failed", "cancelled"):
             break
@@ -79,7 +101,7 @@ def main():
         raise RuntimeError(f"Agent run did not complete; status={status}")
 
     # 5) Retrieve the final assistant message(s)
-    msgs = _get(f"{AIF_ENDPOINT}/agents/threads/{thread_id}/messages?api-version={API_VERSION}")
+    msgs = _get(f"{AIF_ENDPOINT}/threads/{thread_id}/messages?api-version={API_VERSION}")
     # Get latest assistant message content
     dockerfile_text = None
     for m in reversed(msgs.get("data", [])):
