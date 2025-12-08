@@ -7,7 +7,7 @@ AIF_ENDPOINT = os.environ["AZURE_AIF_ENDPOINT"].rstrip("/")
 AIF_TOKEN = os.environ.get("AIF_TOKEN")  # Entra token from Azure login
 AIF_KEY = os.environ.get("AZURE_AIF_API_KEY")  # API key fallback
 AGENT_ID = os.environ["AZURE_AIF_AGENT_ID"]
-API_VERSION = "2024-07-01-preview"  # Azure AI Foundry Agents API version
+API_VERSION = "2024-05-01-preview"  # Azure OpenAI Assistants API version
 
 # For AI Foundry project endpoints, ensure proper path
 # Expected format: https://xxx.services.ai.azure.com/api/projects/proj-xxx
