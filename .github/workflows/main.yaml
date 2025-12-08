@@ -23,8 +23,9 @@ jobs:
         run: |
           pwd
           ls -la
-          find . -maxdepth 4 -type f -name "generate_dockerfile.py" -print || true
+          find . -maxdepth 4 -type f -name "doc.py" -print || true
           find . -maxdepth 2 -type f -name "requirements.txt" -print || true
+          find . -maxdepth 2 -type f -name "main.py" -print || true
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -43,11 +44,10 @@ jobs:
           AZURE_AIF_AGENT_ID: ${{ secrets.AZURE_AIF_AGENT_ID }}
         run: |
           set -e
-          echo "Searching for generate_dockerfile.py…"
-          SCRIPT_PATH="$(find . -maxdepth 4 -type f -name 'generate_dockerfile.py' | head -n 1)"
+          echo "Searching for doc.py…"
+          SCRIPT_PATH="$(find . -maxdepth 4 -type f -name 'doc.py' | head -n 1)"
           if [ -z "$SCRIPT_PATH" ]; then
-            echo "ERROR: generate_dockerfile.py not found in repo (searched up to 4 levels)."
-            echo "Ensure it is committed to 'main' and the name matches exactly."
+            echo "ERROR: doc.py not found in repo (searched up to 4 levels)."
             exit 2
           fi
           echo "Found: $SCRIPT_PATH"

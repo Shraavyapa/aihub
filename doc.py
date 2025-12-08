@@ -7,20 +7,21 @@ AIF_KEY      = os.environ["AZURE_AIF_API_KEY"]
 AGENT_ID     = os.environ["AZURE_AIF_AGENT_ID"]
 
 # Minimal project signal to the agent
+
 project_summary = {
     "files": sorted([str(p) for p in pathlib.Path(".").glob("**/*") if p.is_file()])[:50],
     "language_hint": "python",
-    "app_entry": "uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    # MAIN FIX: run uvicorn against the root-level main.py
+    "app_entry": "uvicorn main:app --host 0.0.0.0 --port 8000"
 }
 
-# Simple prompt asking the agent to generate a production-ready Dockerfile
 user_prompt = f"""
 You are a DevOps agent. Generate a production-ready Dockerfile for a FastAPI app.
 Requirements:
 - Base: python:3.11-slim
 - Workdir: /app
 - Copy project files, install from requirements.txt
-- Run with: uvicorn app.main:app --host 0.0.0.0 --port 8000
+- Run with: uvicorn main:app --host 0.0.0.0 --port 8000
 - Expose 8000
 Provide ONLY the Dockerfile content.
 Repo summary: {json.dumps(project_summary, indent=2)}
