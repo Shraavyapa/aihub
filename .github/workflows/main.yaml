@@ -6,7 +6,7 @@ on:
     branches: [ main ]
 
 env:
-  IMAGE_NAME: simple-fastapi     # change if needed
+  IMAGE_NAME: simple-fastapi
   ACR_NAME: ${{ secrets.ACR_NAME }}
   REGISTRY: ${{ secrets.ACR_NAME }}.azurecr.io
   TAG: ${{ github.sha }}
@@ -14,9 +14,17 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Show repo structure (top 2 levels)
+        run: |
+          pwd
+          ls -la
+          find . -maxdepth 2 -type f -name "generate_dockerfile.py" || true
+          find . -maxdepth 2 -type f -name "requirements.txt" || true
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -34,9 +42,33 @@ jobs:
           AZURE_AIF_API_KEY:  ${{ secrets.AZURE_AIF_API_KEY }}
           AZURE_AIF_AGENT_ID: ${{ secrets.AZURE_AIF_AGENT_ID }}
         run: |
-          python generate_dockerfile.py
+          set -e
+          echo "Searching for generate_dockerfile.py…"
+          SCRIPT_PATH="$(find . -maxdepth 2 -type f -name 'generate_dockerfile.py' | head -n 1)"
+          if [ -z "$SCRIPT_PATH" ]; then
+            echo "ERROR: generate_dockerfile.py not found in repo root or first-level folders."
+            echo "Place it at repo root OR call it with a correct relative path."
+            exit 2
+          fi
+          echo "Found: $SCRIPT_PATH"
+          python "$SCRIPT_PATH"
+
           echo "---- Dockerfile produced by agent ----"
-          sed -n '1,120p' Dockerfile
+          # Ensure Dockerfile is at repo root for docker build .
+          if [ -f "./Dockerfile" ]; then
+            sed -n '1,120p' Dockerfile
+          else
+            ALT_DF_DIR="$(dirname "$SCRIPT_PATH")"
+            ALT_DF="$ALT_DF_DIR/Dockerfile"
+            if [ -f "$ALT_DF" ]; then
+              sed -n '1,120p' "$ALT_DF"
+              echo "Moving generated Dockerfile to repo root for docker build context…"
+              mv "$ALT_DF" ./Dockerfile
+            else
+              echo "ERROR: No Dockerfile produced at root or near script."
+              exit 2
+            fi
+          fi
 
       # ---- Login to Azure (service principal) ----
       - name: Azure login
@@ -44,15 +76,7 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      # Option A: Docker login with ACR admin (if enabled)
-      # - name: Docker login to ACR (admin user)
-      #   uses: docker/login-action@v3
-      #   with:
-      #     registry: ${{ env.REGISTRY }}
-      #     username: ${{ secrets.ACR_USERNAME }}
-      #     password: ${{ secrets.ACR_PASSWORD }}
-
-      # Option B: Login via Azure CLI (recommended if admin disabled)
+      # Login to ACR using Azure CLI
       - name: ACR login via Azure CLI
         run: az acr login --name $ACR_NAME
 
