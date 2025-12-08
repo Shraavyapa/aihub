@@ -19,13 +19,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show repo structure (top 4 levels)
+      - name: Show repo structure
         run: |
           pwd
           ls -la
-          find . -maxdepth 4 -type f -name "doc.py" -print || true
-          find . -maxdepth 2 -type f -name "requirements.txt" -print || true
-          find . -maxdepth 2 -type f -name "main.py" -print || true
+          [ -f doc.py ] && echo "doc.py present" || echo "doc.py missing"
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -37,44 +35,33 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Generate Dockerfile via Azure AI Foundry Agent
-        env:
-          AZURE_AIF_ENDPOINT: ${{ secrets.AZURE_AIF_ENDPOINT }}
-          AZURE_AIF_API_KEY:  ${{ secrets.AZURE_AIF_API_KEY }}
-          AZURE_AIF_AGENT_ID: ${{ secrets.AZURE_AIF_AGENT_ID }}
-        run: |
-          set -e
-          echo "Searching for doc.py…"
-          SCRIPT_PATH="$(find . -maxdepth 4 -type f -name 'doc.py' | head -n 1)"
-          if [ -z "$SCRIPT_PATH" ]; then
-            echo "ERROR: doc.py not found in repo (searched up to 4 levels)."
-            exit 2
-          fi
-          echo "Found: $SCRIPT_PATH"
-          python "$SCRIPT_PATH"
-
-          echo "---- Dockerfile produced by agent ----"
-          # Ensure Dockerfile is at repo root for docker build .
-          if [ -f "./Dockerfile" ]; then
-            sed -n '1,120p' Dockerfile
-          else
-            ALT_DF_DIR="$(dirname "$SCRIPT_PATH")"
-            ALT_DF="$ALT_DF_DIR/Dockerfile"
-            if [ -f "$ALT_DF" ]; then
-              sed -n '1,120p' "$ALT_DF"
-              echo "Moving generated Dockerfile to repo root for docker build context…"
-              mv "$ALT_DF" ./Dockerfile
-            else
-              echo "ERROR: No Dockerfile produced at root or near script."
-              exit 2
-            fi
-          fi
-
-      # ---- Login to Azure (Service Principal via JSON secret) ----
+      # ---- Azure login (Service Principal via JSON secret) ----
       - name: Azure login
         uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      # ---- Acquire Entra token for Agent Service (resource = https://ai.azure.com/) ----
+      - name: Get AI Foundry access token
+        run: |
+          AIF_TOKEN=$(az account get-access-token --resource https://ai.azure.com/ --query accessToken -o tsv)
+          if [ -z "$AIF_TOKEN" ]; then
+            echo "Failed to get Entra token for https://ai.azure.com/"
+            exit 1
+          fi
+          echo "AIF_TOKEN=$AIF_TOKEN" >> $GITHUB_ENV
+
+      - name: Generate Dockerfile via Azure AI Foundry Agent
+        env:
+          AZURE_AIF_ENDPOINT: ${{ secrets.AZURE_AIF_ENDPOINT }}
+          AZURE_AIF_AGENT_ID: ${{ secrets.AZURE_AIF_AGENT_ID }}
+          # We don't use API keys for Agents; we pass the Entra token from previous step:
+          AIF_TOKEN: ${{ env.AIF_TOKEN }}
+        run: |
+          set -e
+          python doc.py
+          echo "---- Dockerfile produced by agent ----"
+          sed -n '1,120p' Dockerfile
 
       # Login to ACR using the Azure CLI session
       - name: ACR login via Azure CLI
